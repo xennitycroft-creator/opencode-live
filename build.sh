@@ -27,6 +27,10 @@ OVERLAY_DIR="$SCRIPT_DIR/configs/overlay"
 
 # Load shared helpers
 . "$SCRIPT_DIR/lib/common.sh"
+. "$SCRIPT_DIR/lib/tools.sh"
+. "$SCRIPT_DIR/lib/kernel.sh"
+. "$SCRIPT_DIR/lib/rootfs.sh"
+. "$SCRIPT_DIR/lib/iso.sh"
 
 # Host dependencies we need
 HOST_DEPS=(git make cmake gcc curl cpio xz gzip mksquashfs xorriso grub-mkrescue)
