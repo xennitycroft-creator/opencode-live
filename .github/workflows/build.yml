@@ -26,7 +26,8 @@ jobs:
           sudo apt install -y git make cmake gcc curl cpio xz-utils gzip \
             squashfs-tools xorriso grub-efi-amd64-bin grub-pc-bin \
             qemu-user-binfmt binfmt-support \
-            gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross \
+            libelf-dev
 
       - name: Build ISO (${{ matrix.arch }})
         run: |
