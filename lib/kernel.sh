@@ -32,17 +32,15 @@ build_kernel() {
     fi
 
     # 2. Extract
-    fresh_dir "$kdir"
     log_info "Extracting kernel source..."
     tar xf "$tarball" -C "$WORK_DIR/$arch/" || die "Failed to extract kernel"
     # The tarball extracts to linux-$kver
-    if [ ! -d "$kdir" ]; then
-        ln -s "$WORK_DIR/$arch/linux-$kver" "$kdir"
-    fi
+    local ksrc="$WORK_DIR/$arch/linux-$kver"
+    [ -d "$ksrc" ] || die "Kernel source directory not found: $ksrc"
 
     # 3. Configure
     log_info "Configuring kernel (defconfig + hardware drivers)..."
-    pushd "$kdir" >/dev/null
+    pushd "$ksrc" >/dev/null
 
     make defconfig >/dev/null
 
