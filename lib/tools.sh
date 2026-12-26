@@ -34,6 +34,9 @@ build_busybox() {
     # Enable static linking (critical for initramfs)
     sed -i 's/# CONFIG_STATIC is not set/CONFIG_STATIC=y/' .config
 
+    # Disable problematic applets that fail to compile with newer kernels
+    sed -i 's/CONFIG_TC=y/# CONFIG_TC is not set/' .config
+
     # The defconfig already includes most applets we need.
     # We'll just ensure static linking is enabled and build.
 
