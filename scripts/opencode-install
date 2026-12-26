@@ -1,0 +1,128 @@
+#!/bin/bash
+#
+# opencode-install — Parrot-style install-to-disk script, baked into the ISO.
+#
+# Copies the live rootfs to a target disk, sets up GRUB, and makes the system
+# persistent (the live ISO is ephemeral RAM; this writes to disk).
+#
+# Usage: opencode-install [target-device]
+#   e.g. opencode-install /dev/sda   (whole disk)
+#        opencode-install /dev/nvme0n1
+#
+# No apt/dpkg: this is a hand-rolled system, so we copy the rootfs directly.
+#
+
+set -e
+
+TARGET="${1:-}"
+
+echo "=============================================="
+echo "  OpenCode Live — Install to Disk"
+echo "=============================================="
+echo
+
+if [ -z "$TARGET" ]; then
+    echo "Available disks:"
+    lsblk -d -n -o NAME,SIZE,TYPE,MODEL 2>/dev/null || ls /dev/sd* /dev/nvme* /dev/vd* 2>/dev/null
+    echo
+    read -rp "Enter target disk (e.g. /dev/sda): " TARGET
+fi
+
+[ -b "$TARGET" ] || { echo "ERROR: $TARGET is not a block device"; exit 1; }
+
+echo
+echo "WARNING: This will ERASE ALL DATA on $TARGET"
+read -rp "Type 'YES' to continue: " CONFIRM
+[ "$CONFIRM" = "YES" ] || { echo "Aborted."; exit 1; }
+
+# ---- Partition ----
+echo "[1/6] Partitioning $TARGET..."
+# EFI: 200MB FAT32 ESP + rest ext4. Also a BIOS boot partition for hybrid.
+parted -s "$TARGET" mklabel gpt
+parted -s "$TARGET" mkpart ESP fat32 1MiB 201MiB
+parted -s "$TARGET" set 1 esp on
+parted -s "$TARGET" mkpart primary ext4 201MiB 100%
+
+# Device names vary: sda1/sda2 vs nvme0n1p1/p2 vs vda1/vda2
+BASE="$(basename "$TARGET")"
+case "$BASE" in
+    nvme*) ESP="${TARGET}p1"; ROOT="${TARGET}p2" ;;
+    mmcblk*) ESP="${TARGET}p1"; ROOT="${TARGET}p2" ;;
+    *) ESP="${TARGET}1"; ROOT="${TARGET}2" ;;
+esac
+
+# ---- Format ----
+echo "[2/6] Formatting..."
+mkfs.vfat -F32 "$ESP"
+mkfs.ext4 -F "$ROOT"
+
+# ---- Mount ----
+echo "[3/6] Mounting..."
+mkdir -p /mnt/target
+mount "$ROOT" /mnt/target
+mkdir -p /mnt/target/boot/efi
+mount "$ESP" /mnt/target/boot/efi
+
+# ---- Copy rootfs ----
+echo "[4/6] Copying rootfs (this may take a few minutes)..."
+# The live squashfs is at /run/archiso/... or /cdrom/live. Find it.
+SQUASHFS=""
+for d in /cdrom /run/mount /mnt /run/archiso/bootmnt; do
+    [ -e "$d/live/filesystem.squashfs" ] && SQUASHFS="$d/live/filesystem.squashfs" && break
+done
+[ -z "$SQUASHFS" ] && { echo "ERROR: cannot find live squashfs"; exit 1; }
+
+# Mount squashfs read-only, then copy to target
+mkdir -p /mnt/squashfs
+mount -t squashfs -o ro "$SQUASHFS" /mnt/squashfs
+cp -a /mnt/squashfs/. /mnt/target/
+umount /mnt/squashfs
+
+# ---- Configure ----
+echo "[5/6] Configuring installed system..."
+# Set hostname
+echo "opencode-live" > /mnt/target/etc/hostname
+
+# Generate fstab with real UUIDs
+ROOT_UUID="$(blkid -s UUID -o value "$ROOT")"
+ESP_UUID="$(blkid -s UUID -o value "$ESP")"
+cat > /mnt/target/etc/fstab << FSTAB
+UUID=$ROOT_UUID  /          ext4  defaults          0 1
+UUID=$ESP_UUID   /boot/efi  vfat  umask=0077        0 2
+FSTAB
+
+# ---- Install GRUB ----
+echo "[6/6] Installing GRUB..."
+# Bind-mount pseudo filesystems for chroot
+mount --bind /dev  /mnt/target/dev
+mount -t proc proc /mnt/target/proc
+mount -t sysfs sys /mnt/target/sys
+mount -t efivarfs efivarfs /mnt/target/sys/firmware/efi/efivars 2>/dev/null || true
+
+# Determine GRUB platform
+if [ -d /sys/firmware/efi ]; then
+    echo "UEFI detected — installing GRUB EFI..."
+    chroot /mnt/target grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=opencode 2>/dev/null \
+        || chroot /mnt/target grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=opencode 2>/dev/null \
+        || echo "WARNING: EFI grub-install failed; you may need to boot manually"
+else
+    echo "BIOS detected — installing GRUB PC..."
+    chroot /mnt/target grub-install "$TARGET" 2>/dev/null || echo "WARNING: BIOS grub-install failed"
+fi
+
+chroot /mnt/target update-grub 2>/dev/null || true
+
+# Unmount
+umount /mnt/target/sys/firmware/efi/efivars 2>/dev/null || true
+umount /mnt/target/dev
+umount /mnt/target/proc
+umount /mnt/target/sys
+umount /mnt/target/boot/efi
+umount /mnt/target
+
+echo
+echo "=============================================="
+echo "  Install complete!"
+echo "  Remove the ISO and reboot."
+echo "  Login: opencode / opencode  (or root / root)"
+echo "=============================================="

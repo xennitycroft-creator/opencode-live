@@ -1,0 +1,19 @@
+#!/bin/sh
+# start-llama — start llama.cpp server with the local model
+# Usage: start-llama [model-path] [port]
+
+MODEL="${1:-/opt/models/model.gguf}"
+PORT="${2:-8080}"
+
+if [ ! -f "$MODEL" ]; then
+    echo "No model at $MODEL"
+    echo "Run: opencode-model-pull"
+    exit 1
+fi
+
+echo "Starting llama.cpp server on :$PORT"
+exec /opt/llama/llama-server \
+    --model "$MODEL" \
+    --host 0.0.0.0 \
+    --port "$PORT" \
+    --ctx-size 2048

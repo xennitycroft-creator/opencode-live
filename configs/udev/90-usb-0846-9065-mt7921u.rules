@@ -1,0 +1,6 @@
+# Netgear A7500 (MediaTek MT7921AU) udev rule
+# VID 0846, PID 9065. The mt7921u driver needs this to bind the adapter
+# when the kernel's VID/PID table doesn't include it (kernel < 6.18).
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0846", ATTR{idProduct}=="9065", \
+    RUN+="/sbin/modprobe mt7921u", \
+    RUN+="/bin/sh -c 'echo 0846 9065 > /sys/bus/usb/drivers/mt7921u/new_id'"
