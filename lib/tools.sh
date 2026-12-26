@@ -31,19 +31,11 @@ build_busybox() {
     # Minimal defconfig
     make defconfig >/dev/null 2>&1
 
-    # Enable the applets we need
-    local applets=(
-        sh ls cat mount umount mkdir mknod rm cp mv ln chmod chown
-        echo sleep ping ip ifconfig hostname
-        udhcpc dhcpcd route
-        modprobe insmod lsmod depmod
-        awk grep sed tar gzip xz find xargs chroot
-        getty login passwd
-        vi wget
-    )
-    for a in "${applets[@]}"; do
-        scripts/config --enable "$a" 2>/dev/null || true
-    done
+    # Enable static linking (critical for initramfs)
+    sed -i 's/# CONFIG_STATIC is not set/CONFIG_STATIC=y/' .config
+
+    # The defconfig already includes most applets we need.
+    # We'll just ensure static linking is enabled and build.
 
     if [ "$IS_CROSS" -eq 1 ]; then
         make ARCH="$KERNEL_ARCH" CROSS_COMPILE="$CROSS_PREFIX" -j"$(nproc)" || die "BusyBox build failed"
